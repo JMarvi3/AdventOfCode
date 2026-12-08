@@ -1,6 +1,5 @@
 from current_puzzle import current_puzzle
-import networkx as nx
-import aoc_lib
+from collections import defaultdict, deque
 from functools import cache
 
 puzzle = current_puzzle()
@@ -10,35 +9,68 @@ from time import perf_counter
 
 start_time = perf_counter()
 
+@cache
+def shortest_path_length(source, target):
+    if source > target: return shortest_path_length(target, source)
+    queue = deque([(source, 0)])
+    visited = set()
+    while queue:
+        current, length = queue.popleft()
+        if current in visited: continue
+        visited.add(current)
+        if current == target: return length
+        for neighbor in g[current]:
+            queue.append((neighbor, length + 1))
+    raise ValueError("No path to target")
+
+@cache
+def shortest_path(source, target):
+    if source > target:
+        return shortest_path(target, source)[::-1]
+    queue = deque([(source, [source])])
+    visited = set()
+    while queue:
+        current, path = queue.popleft()
+        if current in visited: continue
+        if current == target: return path
+        visited.add(current)
+        for neighbor in g[current]:
+            queue.append((neighbor, path + [neighbor]))
+    raise ValueError("No path to target")
+
+
+def parse_graph(data):
+    g = defaultdict(set)
+    for line in data.splitlines():
+        id, connected = line.split('-')
+        neighbors = set(connected.split(','))
+        g[id] |= neighbors
+        for neighbor in neighbors:
+            g[neighbor].add(id)
+    return g
+
+
 def place_on_grid(g, choice = 0):
     pos = dict()
     places = dict()
-    corners = sorted(node for node, degree in g.degree() if degree == 2)
+    corners = sorted(node for node, neighbors in g.items() if len(neighbors) == 2)
     ul = corners[choice%4]
-    corners.sort(key = lambda node: (nx.shortest_path_length(g, ul, node), node))
+    corners.sort(key = lambda node: (shortest_path_length(ul, node), node))
     if choice//2 == 0:
         ul, ur, bl, br = corners
     else:
         ul, bl, ur, br = corners
-    left_path = nx.shortest_path(g, ul, bl)
-    right_path = nx.shortest_path(g, ur, br)
+    left_path = shortest_path(ul, bl)
+    right_path = shortest_path(ur, br)
     height = len(left_path)
     for y in range(height):
         left, right = left_path[y], right_path[y]
-        across_path = nx.shortest_path(g, left, right)
+        across_path = shortest_path(left, right)
         for x, node in enumerate(across_path):
             pos[node] = (x, y)
             places[x, y] = node
     return pos, places
 
-
-def parse_graph(data):
-    g = nx.Graph()
-    for line in data.splitlines():
-        id, connected = line.split('-')
-        for connected_node in connected.split(','):
-            g.add_edge(id, connected_node)
-    return g
 
 g = parse_graph(input_data)
 _, places = place_on_grid(g)
